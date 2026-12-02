@@ -162,16 +162,18 @@ class CompraServiceTest {
 
     }
     @Test
-    void deveCancelarCompraQuandoEstoqueForSuficiente(){
+    void deveCancelarCompraQuandoEstoqueForSuficiente() {
         Long idCompra = 1L;
         Long idFuncionario = 2L;
+
         Compra compra = new Compra();
         compra.setId(idCompra);
-        StatusCompra statusCompra = StatusCompra.CONCLUIDA;
-        compra.setStatusCompra(statusCompra);
+        compra.setStatusCompra(StatusCompra.CONCLUIDA);
+
         ItemCompra itemCompra1 = new ItemCompra();
         Produto produto1 = new Produto();
         itemCompra1.setProduto(produto1);
+
         Funcionario funcionario = new Funcionario();
 
         Estoque estoque = new Estoque();
@@ -184,31 +186,50 @@ class CompraServiceTest {
 
         when(compraRepository.findById(idCompra))
                 .thenReturn(Optional.of(compra));
+
         when(funcionarioRepository.findById(idFuncionario))
                 .thenReturn(Optional.of(funcionario));
+
         when(itemCompraRepository.findByCompra(compra))
                 .thenReturn(itens);
+
         when(compraRepository.save(compra))
                 .thenReturn(compra);
 
+        // Act
         CompraResponseDTO resultado =
                 compraService.cancelar(idCompra, idFuncionario);
 
+        // Captura da movimentação
         ArgumentCaptor<MovimentacaoEstoque> movimentacaoCaptor =
                 ArgumentCaptor.forClass(MovimentacaoEstoque.class);
 
-        assertEquals(25, produto1.getEstoque().getQuantidadeEstoque());
-        verify(movimentacaoEstoqueRepository,times(1)).save(movimentacaoCaptor.capture());
-        assertEquals(StatusCompra.CANCELADA,resultado.getStatusCompra());
+        verify(movimentacaoEstoqueRepository, times(1))
+                .save(movimentacaoCaptor.capture());
+
+        MovimentacaoEstoque movimentacao = movimentacaoCaptor.getValue();
+
+        // Assert
         assertNotNull(resultado);
-        assertEquals(5,movimentacaoCaptor.getValue().getQuantidade());
-        assertEquals(TipoMovimentacao.MUDANCA,movimentacaoCaptor.getValue().getTipoDeMovimentacao());
-        assertSame(funcionario,movimentacaoCaptor.getValue().getFuncionario());
-        assertSame(estoque,movimentacaoCaptor.getValue().getEstoque());
+        assertEquals(idCompra, resultado.getId());
+        assertEquals(StatusCompra.CANCELADA, resultado.getStatusCompra());
+
+        assertEquals(25, estoque.getQuantidadeEstoque());
+
+        assertEquals(5, movimentacao.getQuantidade());
+        assertEquals(TipoMovimentacao.MUDANCA,
+                movimentacao.getTipoDeMovimentacao());
+
+        assertSame(funcionario, movimentacao.getFuncionario());
+        assertSame(estoque, movimentacao.getEstoque());
 
 
 
+
+        verify(compraRepository).save(compra);
     }
 
 
 }
+
+

@@ -59,6 +59,42 @@ class EstoqueServiceTest {
        verify(estoqueRepository,never()).adicionarEstoque(produtoId,quantidade);
    }
 
+   @Test
+   void deveDiminuirEstoqueQuandoDebitoForRealizado() {
+       Long produtoId = 1L;
+       int quantidade = 3;
+
+       when(estoqueRepository.debitarEstoque(produtoId, quantidade)).thenReturn(1);
+
+       estoqueService.atualizarQuantidadeMenos(produtoId, quantidade);
+
+       verify(estoqueRepository, times(1)).debitarEstoque(produtoId, quantidade);
+   }
+
+   @Test
+   void deveLancarExcecaoQuandoDebitoIndicarEstoqueInsuficiente() {
+       Long produtoId = 1L;
+       int quantidade = 3;
+
+       when(estoqueRepository.debitarEstoque(produtoId, quantidade)).thenReturn(0);
+
+       assertThrows(EstoqueInsuficienteException.class,
+               () -> estoqueService.atualizarQuantidadeMenos(produtoId, quantidade));
+
+       verify(estoqueRepository, times(1)).debitarEstoque(produtoId, quantidade);
+   }
+
+   @Test
+   void naoDeveDebitarQuandoQuantidadeForInvalida() {
+       Long produtoId = 1L;
+       int quantidade = 0;
+
+       assertThrows(IllegalArgumentException.class,
+               () -> estoqueService.atualizarQuantidadeMenos(produtoId, quantidade));
+
+       verify(estoqueRepository, never()).debitarEstoque(produtoId, quantidade);
+   }
+
 
     @Test
     void deveConverterEstoqueParaResponseDTO() {
