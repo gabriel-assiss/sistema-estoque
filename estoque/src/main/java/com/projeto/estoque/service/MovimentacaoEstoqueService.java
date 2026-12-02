@@ -36,7 +36,7 @@ public class MovimentacaoEstoqueService {
     public Page<MovimentacaoEstoque> movimentacaoPorFuncionarioEProduto(Long produtoId,
                                                                          Long funcionarioId,
                                                                          Pageable pageable){
-        if(!funcionarioRepository.existsById(funcionarioId) && !produtoRepository.existsById(produtoId)){
+        if(!funcionarioRepository.existsById(funcionarioId) || !produtoRepository.existsById(produtoId)){
             throw new FuncionarioNaoEncontradoException("funcionario e/ou produto não existe");
         }
 

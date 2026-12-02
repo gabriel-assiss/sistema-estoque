@@ -165,4 +165,26 @@ class EstoqueServiceTest {
         assertEquals(5,quan);
     }
 
+    @Test
+    void deveBuscarEstoquePorId() {
+        Produto produto = new Produto();
+        produto.setId(20L);
+        Estoque estoque = new Estoque(4L, 15, produto);
+        when(estoqueRepository.findById(4L)).thenReturn(java.util.Optional.of(estoque));
+
+        EstoqueResponseDTO resposta = estoqueService.buscarPorId(4L);
+
+        assertEquals(4L, resposta.getId());
+        assertEquals(15, resposta.getQuantidadeEstoque());
+        assertEquals(20L, resposta.getProdutoId());
+        verify(estoqueRepository).findById(4L);
+    }
+
+    @Test
+    void deveLancarExcecaoQuandoEstoqueNaoForEncontrado() {
+        when(estoqueRepository.findById(404L)).thenReturn(java.util.Optional.empty());
+
+        assertThrows(RuntimeException.class, () -> estoqueService.buscarPorId(404L));
+    }
+
 }

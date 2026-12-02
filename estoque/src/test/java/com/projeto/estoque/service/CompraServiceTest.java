@@ -1,12 +1,16 @@
 package com.projeto.estoque.service;
 
 import com.projeto.estoque.dto.compra.CompraResponseDTO;
+import com.projeto.estoque.dto.compra.CompraRequestDTO;
+import com.projeto.estoque.dto.compra.ItemCompraRequestDTO;
 import com.projeto.estoque.entity.*;
 import com.projeto.estoque.enums.StatusCompra;
 import com.projeto.estoque.enums.TipoMovimentacao;
 import com.projeto.estoque.exception.CompraNaoEncontradaException;
 import com.projeto.estoque.exception.EstoqueInsuficienteException;
 import com.projeto.estoque.exception.FuncionarioNaoEncontradoException;
+import com.projeto.estoque.exception.FornecedorNaoEncontradoException;
+import com.projeto.estoque.exception.ProdutoNaoEncontradoExeption;
 import com.projeto.estoque.exception.StatusInvalidoException;
 import com.projeto.estoque.repository.*;
 import org.junit.jupiter.api.Test;
@@ -15,6 +19,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -47,6 +55,146 @@ class CompraServiceTest {
 
     @InjectMocks
     private CompraService compraService;
+
+    private final Pageable pageable = PageRequest.of(0, 10);
+
+    @Test
+    void deveSalvarCompraAtualizandoEstoqueERegistrandoEntrada() {
+        CompraRequestDTO request = new CompraRequestDTO();
+        request.setFornecedor(4L);
+        request.setFuncionario(2L);
+        ItemCompraRequestDTO item = new ItemCompraRequestDTO();
+        item.setProdutoId(9L);
+        item.setQuantidade(5);
+        request.setItens(List.of(item));
+
+        Fornecedor fornecedor = new Fornecedor(4L, "Fornecedor", null);
+        Funcionario funcionario = new Funcionario();
+        funcionario.setId(2L);
+        Produto produto = new Produto();
+        produto.setId(9L);
+        Estoque estoque = new Estoque(3L, 10, produto);
+        produto.setEstoque(estoque);
+
+        when(fornecedorRepository.findById(4L)).thenReturn(Optional.of(fornecedor));
+        when(funcionarioRepository.findById(2L)).thenReturn(Optional.of(funcionario));
+        when(produtoRepository.findById(9L)).thenReturn(Optional.of(produto));
+        when(compraRepository.save(any(Compra.class))).thenAnswer(invocation -> {
+            Compra salva = invocation.getArgument(0);
+            salva.setId(12L);
+            return salva;
+        });
+
+        CompraResponseDTO resposta = compraService.salvar(request);
+
+        assertEquals(12L, resposta.getId());
+        assertEquals(StatusCompra.CONCLUIDA, resposta.getStatusCompra());
+        assertEquals(15, estoque.getQuantidadeEstoque());
+
+        ArgumentCaptor<MovimentacaoEstoque> captor = ArgumentCaptor.forClass(MovimentacaoEstoque.class);
+        verify(movimentacaoEstoqueRepository).save(captor.capture());
+        assertSame(estoque, captor.getValue().getEstoque());
+        assertSame(funcionario, captor.getValue().getFuncionario());
+        assertEquals(5, captor.getValue().getQuantidade());
+        assertEquals(TipoMovimentacao.ENTRADA, captor.getValue().getTipoDeMovimentacao());
+        ArgumentCaptor<Compra> compraCaptor = ArgumentCaptor.forClass(Compra.class);
+        verify(compraRepository).save(compraCaptor.capture());
+        assertEquals(1, compraCaptor.getValue().getItensCompra().size());
+        assertEquals(5, compraCaptor.getValue().getItensCompra().get(0).getQuantidade());
+    }
+
+    @Test
+    void deveLancarExcecaoAoSalvarCompraComFornecedorInexistente() {
+        CompraRequestDTO request = new CompraRequestDTO();
+        request.setFornecedor(4L);
+        when(fornecedorRepository.findById(4L)).thenReturn(Optional.empty());
+
+        assertThrows(FornecedorNaoEncontradoException.class, () -> compraService.salvar(request));
+
+        verifyNoInteractions(funcionarioRepository, produtoRepository, movimentacaoEstoqueRepository);
+        verify(compraRepository, never()).save(any(Compra.class));
+    }
+
+    @Test
+    void deveLancarExcecaoAoSalvarCompraComFuncionarioInexistente() {
+        CompraRequestDTO request = new CompraRequestDTO();
+        request.setFornecedor(4L);
+        request.setFuncionario(2L);
+        when(fornecedorRepository.findById(4L)).thenReturn(Optional.of(new Fornecedor()));
+        when(funcionarioRepository.findById(2L)).thenReturn(Optional.empty());
+
+        assertThrows(FuncionarioNaoEncontradoException.class, () -> compraService.salvar(request));
+
+        verifyNoInteractions(produtoRepository, movimentacaoEstoqueRepository);
+        verify(compraRepository, never()).save(any(Compra.class));
+    }
+
+    @Test
+    void deveLancarExcecaoAoSalvarCompraComProdutoInexistente() {
+        CompraRequestDTO request = new CompraRequestDTO();
+        request.setFornecedor(4L);
+        request.setFuncionario(2L);
+        ItemCompraRequestDTO item = new ItemCompraRequestDTO();
+        item.setProdutoId(9L);
+        item.setQuantidade(5);
+        request.setItens(List.of(item));
+        when(fornecedorRepository.findById(4L)).thenReturn(Optional.of(new Fornecedor()));
+        when(funcionarioRepository.findById(2L)).thenReturn(Optional.of(new Funcionario()));
+        when(produtoRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThrows(ProdutoNaoEncontradoExeption.class, () -> compraService.salvar(request));
+
+        verifyNoInteractions(movimentacaoEstoqueRepository);
+        verify(compraRepository, never()).save(any(Compra.class));
+    }
+
+    @Test
+    void deveListarComprasEBuscarPorId() {
+        Compra compra = new Compra();
+        compra.setId(1L);
+        compra.setStatusCompra(StatusCompra.CONCLUIDA);
+        Page<Compra> pagina = new PageImpl<>(List.of(compra), pageable, 1);
+        when(compraRepository.findAll(pageable)).thenReturn(pagina);
+        when(compraRepository.findById(1L)).thenReturn(Optional.of(compra));
+        when(compraRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertEquals(1, compraService.listarTodos(pageable).getNumberOfElements());
+        assertEquals(1L, compraService.buscarPorId(1L).getId());
+        assertThrows(CompraNaoEncontradaException.class, () -> compraService.buscarPorId(404L));
+        verify(compraRepository).findAll(pageable);
+    }
+
+    @Test
+    void deveBuscarComprasPorFuncionarioEFornecedor() {
+        Funcionario funcionario = new Funcionario();
+        Fornecedor fornecedor = new Fornecedor();
+        Compra compra = new Compra();
+        compra.setId(5L);
+        Page<Compra> pagina = new PageImpl<>(List.of(compra), pageable, 1);
+        when(funcionarioRepository.findById(2L)).thenReturn(Optional.of(funcionario));
+        when(fornecedorRepository.findById(4L)).thenReturn(Optional.of(fornecedor));
+        when(compraRepository.findByFuncionario(funcionario, pageable)).thenReturn(pagina);
+        when(compraRepository.findByFornecedor(fornecedor, pageable)).thenReturn(pagina);
+
+        assertEquals(5L, compraService.buscarPorFuncionario(2L, pageable).getContent().get(0).getId());
+        assertEquals(5L, compraService.buscarPorFornecedor(4L, pageable).getContent().get(0).getId());
+        verify(compraRepository).findByFuncionario(funcionario, pageable);
+        verify(compraRepository).findByFornecedor(fornecedor, pageable);
+    }
+
+    @Test
+    void deveRejeitarBuscaDeComprasPorFuncionarioOuFornecedorInexistente() {
+        when(funcionarioRepository.findById(404L)).thenReturn(Optional.empty());
+        when(fornecedorRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThrows(FuncionarioNaoEncontradoException.class,
+                () -> compraService.buscarPorFuncionario(404L, pageable));
+        assertThrows(FornecedorNaoEncontradoException.class,
+                () -> compraService.buscarPorFornecedor(404L, pageable));
+
+        verify(compraRepository, never()).findByFuncionario(any(), any());
+        verify(compraRepository, never()).findByFornecedor(any(), any());
+    }
 
     @Test
     void LancarExcecaoSeCompraNaoExiste(){
