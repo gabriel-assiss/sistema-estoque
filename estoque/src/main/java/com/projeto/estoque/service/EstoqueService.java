@@ -39,7 +39,7 @@ public class EstoqueService {
         return transformarEmResponseDTO(estoqueRepository.findById(id).orElseThrow(() -> new RuntimeException("Estoque não encontrado")));
     }
 
-
+    @Transactional
     public void atualizarQuantidadeMais(Long idProduto, int quantidade) {
 
         if (quantidade <= 0) {
